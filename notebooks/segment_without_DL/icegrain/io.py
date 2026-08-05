@@ -58,6 +58,105 @@ def load_image(path: str | Path, as_gray: bool = True) -> np.ndarray:
     return image
 
 
+def load_labels(path: str | Path) -> np.ndarray:
+    """
+    Load a labeled image.
+
+    Parameters
+    ----------
+    path
+        Path to the label image.
+
+    Returns
+    -------
+    ndarray
+        Labeled image.
+    """
+    path = Path(path)
+
+    labels = io.imread(path)
+
+    return labels.astype(np.int32)
+
+
+def load_json(path: str | Path) -> dict:
+    """
+    Load a JSON file.
+
+    Parameters
+    ----------
+    path
+        Path to the JSON file.
+
+    Returns
+    -------
+    dict
+        JSON content.
+    """
+    path = Path(path)
+
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def load_dataset(
+    results_dir: str | Path,
+) -> pd.DataFrame:
+    """
+    Load all measurement tables from a results directory.
+
+    Parameters
+    ----------
+    results_dir
+        Directory containing one folder per experiment.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Combined measurement table.
+    """
+
+    results_dir = Path(results_dir)
+
+    tables = []
+
+    for folder in sorted(results_dir.iterdir()):
+        if not folder.is_dir():
+            continue
+
+        csv_file = folder / "measurements.csv"
+
+        if not csv_file.exists():
+            continue
+
+        table = pd.read_csv(csv_file)
+
+        table.insert(
+            0,
+            "sample",
+            folder.name,
+        )
+
+        tables.append(table)
+
+    if not tables:
+        raise FileNotFoundError(f"No measurements.csv found in '{results_dir}'.")
+
+    return pd.concat(
+        tables,
+        ignore_index=True,
+    )
+
+
+def load_measurements(
+    path: str | Path,
+) -> pd.DataFrame:
+    """
+    Load one measurement table.
+    """
+    return pd.read_csv(path)
+
+
 def save_image(image: np.ndarray, path: str | Path) -> None:
     """
     Save an image to disk.
