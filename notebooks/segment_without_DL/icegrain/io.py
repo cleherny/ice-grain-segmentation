@@ -14,6 +14,7 @@ from tifffile import imread, imwrite
 from skimage import io
 from skimage.color import rgb2gray
 from skimage.util import img_as_float
+from matplotlib.figure import Figure
 
 __all__ = [
     "load_image",
@@ -217,6 +218,31 @@ def save_dataframe(
     dataframe.to_csv(path, index=False)
 
 
+def save_measurements(
+    table: pd.DataFrame,
+    path: str | Path,
+) -> None:
+    """
+    Save grain measurements to a CSV file.
+
+    Parameters
+    ----------
+    table
+        Measurement table.
+
+    path
+        Output filename.
+    """
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    table.to_csv(
+        path,
+        index=False,
+    )
+
+
 def save_results(
     results,
     output_dir: str | Path,
@@ -240,6 +266,36 @@ def save_results(
     save_labels(output_dir / "labels.tif", results.labels)
     save_labels(output_dir / "clean_labels.tif", results.clean_labels)
     save_json(output_dir / "parameters.json", results.parameters)
+
+
+def save_figure(
+    figure: Figure,
+    path: str | Path,
+    dpi: int = 300,
+) -> None:
+    """
+    Save a matplotlib figure.
+
+    Parameters
+    ----------
+    figure
+        Figure to save.
+
+    path
+        Output filename.
+
+    dpi
+        Figure resolution.
+    """
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    figure.savefig(
+        path,
+        dpi=dpi,
+        bbox_inches="tight",
+    )
 
 
 def ensure_directory(path: str | Path) -> Path:
