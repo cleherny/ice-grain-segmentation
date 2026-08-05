@@ -4,6 +4,7 @@ Preprocessing routines for the IceGrain package.
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
 
 from skimage import exposure
@@ -140,20 +141,32 @@ def preprocess(
 
     result = image.copy()
 
-    result = median_filter(
-        result,
-        params.median_radius,
-    )
+    if params.median_radius > 0:
+        result = median_filter(
+            result,
+            params.median_radius,
+        )
 
-    result = gaussian_filter(
-        result,
-        params.gaussian_sigma,
-    )
+    if params.gaussian_sigma > 0:
+        # image = gaussian(image)
+        result = gaussian_filter(
+            result,
+            params.gaussian_sigma,
+        )
 
-    result = clahe(
-        result,
-        params.clahe_clip,
-        params.clahe_kernel,
-    )
+    if params.clahe_clip > 0:
+        result = clahe(
+            result,
+            params.clahe_clip,
+            params.clahe_kernel,
+        )
+
+    if params.smooth:
+        if params.smooth_method == "bilateral filter":
+            # Bilateral filter smooths flat regions while keeping edges sharp.
+            result = cv2.bilateralFilter(result, d=9, sigmaColor=75, sigmaSpace=75)
+        elif params.smooth_method == "gaussian blur":
+            ksize = int(6 * params.denoise_sigma + 1) | 1  # must be odd
+            result = cv2.GaussianBlur(result, (ksize, ksize), params.denoise_sigma)
 
     return result

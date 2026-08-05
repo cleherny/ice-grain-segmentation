@@ -4,6 +4,8 @@ Visualization utilities for the IceGrain package.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import math
 
 import matplotlib.pyplot as plt
@@ -43,9 +45,12 @@ def show_image(
 
 
 def show_images(
-    images: list[np.ndarray],
-    titles: list[str] | None = None,
-    cmap: str | None = None,
+    images: Sequence[np.ndarray],
+    titles: Sequence[str] | None = None,
+    cmap: str | Sequence[str | None] | None = "gray",
+    color_bar: bool = False,
+    color_bar_labels: Sequence[str] | None = None,
+    scatter: Sequence[np.ndarray | None] | None = None,
     figsize: tuple[float, float] | None = None,
 ) -> None:
     """
@@ -57,36 +62,92 @@ def show_images(
         Images to display.
 
     titles
-        Optional titles for each image.
+        Titles for each image.
 
     cmap
-        Colormap to use for all images. If None, a suitable colormap is
-        chosen automatically for each image.
+        Colormap(s). Either:
+        - None: choose automatically for each image
+        - str: use the same colormap for all images
+        - sequence: one colormap per image
 
     figsize
-        Figure size. If None, a size is chosen automatically.
+        Figure size.
+
+    color_bar
+        Display a colorbar for each image.
     """
 
     n = len(images)
 
     if titles is None:
         titles = [""] * n
-
-    if len(titles) != n:
+    elif len(titles) != n:
         raise ValueError("'titles' must have the same length as 'images'.")
+
+    if cmap is None:
+        cmap = [_default_cmap(image) for image in images]
+
+    elif isinstance(cmap, str):
+        cmap = [cmap] * n
+
+    if isinstance(color_bar, bool):
+        color_bar = [color_bar] * n
+
+    if color_bar_labels is None:
+        color_bar_labels = [""] * n
+
+    elif len(cmap) != n:
+        raise ValueError("'cmap' must have the same length as 'images'.")
 
     if figsize is None:
         figsize = (4 * n, 4)
 
-    fig, axes = plt.subplots(1, n, figsize=figsize)
+    if scatter is None:
+        scatter = [None] * n
+    elif len(scatter) != n:
+        raise ValueError("'scatter' must have the same length as 'images'.")
+
+    fig, axes = plt.subplots(
+        1,
+        n,
+        figsize=figsize,
+    )
 
     if n == 1:
         axes = [axes]
 
-    for ax, image, title in zip(axes, images, titles):
-        current_cmap = cmap if cmap is not None else _default_cmap(image)
+    for ax, image, title, current_cmap, points, show_cb, label_cb in zip(
+        axes,
+        images,
+        titles,
+        cmap,
+        scatter,
+        color_bar,
+        color_bar_labels,
+    ):
+        im = ax.imshow(
+            image,
+            cmap=current_cmap,
+        )
 
-        ax.imshow(image, cmap=current_cmap)
+        if points is not None:
+            ax.scatter(
+                points[:, 1],  # x
+                points[:, 0],  # y
+                s=12,
+                c="green",
+                # marker="+",
+            )
+
+        if show_cb:
+            fig.colorbar(
+                im,
+                ax=ax,
+                label=label_cb,
+                fraction=0.03,
+                pad=0.04,
+            )
+
         ax.set_title(title)
         ax.axis("off")
 
@@ -125,6 +186,26 @@ def show_overlay(
     )
 
     show_image(overlay, title=title, figsize=figsize)
+
+
+def show_histogram(
+    image: np.ndarray,
+    title: str = "",
+    figsize: tuple[int, int] = (6, 6),
+) -> None:
+    """
+    Display an image histogram.
+    """
+
+    fig, ax = plt.subplots(figsize=figsize)
+
+    ax.hist(image.ravel(), bins=256, color="steelblue", edgecolor="none")
+    ax.set_xlabel("Pixel value")
+    ax.set_ylabel("Count")
+    ax.set_title(title)
+
+    plt.tight_layout()
+    plt.show()
 
 
 def show_workflow(results: ExperimentResults) -> None:

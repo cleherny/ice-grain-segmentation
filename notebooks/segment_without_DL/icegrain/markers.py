@@ -12,6 +12,8 @@ from skimage.feature import peak_local_max
 from skimage.morphology import h_maxima
 from skimage.measure import label
 
+import matplotlib.pyplot as plt
+
 from .config import SegmentationParameters
 
 __all__ = [
@@ -28,6 +30,7 @@ def distance_transform(
     """
     Compute the Euclidean distance transform.
     """
+
     return ndi.distance_transform_edt(binary)
 
 
@@ -47,8 +50,10 @@ def peak_local_max_markers(
 
     markers = np.zeros(distance.shape, dtype=bool)
     markers[tuple(coords.T)] = True
+    markers, n_markers = ndi.label(markers)
+    print(f"Number of markers detected: {n_markers}")
 
-    return label(markers)
+    return label(markers), coords, n_markers
 
 
 def h_maxima_markers(
@@ -60,6 +65,7 @@ def h_maxima_markers(
     """
 
     maxima = h_maxima(distance, h)
+    print(f"Number of markers detected: {len(maxima)}")
 
     return label(maxima)
 
@@ -75,12 +81,14 @@ def generate_markers(
     distance = distance_transform(binary)
 
     if params.h_maxima is None:
-        return peak_local_max_markers(
+        print("Generate watershed marker from local maxima.")
+        return distance, peak_local_max_markers(
             distance,
             params.peak_min_distance,
         )
-
-    return h_maxima_markers(
-        distance,
-        params.h_maxima,
-    )
+    else:
+        print("Generate watershed marker from h-maxima transform.")
+        return distance, h_maxima_markers(
+            distance,
+            params.h_maxima,
+        )

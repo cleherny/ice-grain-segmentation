@@ -4,6 +4,7 @@ Binary segmentation routines for the IceGrain package.
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
 
 from skimage.filters import (
@@ -20,6 +21,8 @@ from skimage.morphology import (
     remove_small_objects,
 )
 
+from skimage.util import img_as_ubyte
+
 from .config import SegmentationParameters
 
 __all__ = [
@@ -28,18 +31,20 @@ __all__ = [
     "threshold_otsu_image",
     "threshold_triangle_image",
     "threshold_yen_image",
+    "threshold_adaptive_image",
+    "threshold_manual_image",
 ]
 
 
 def threshold(
     image: np.ndarray,
-    method: str,
+    params: SegmentationParameters,
 ) -> np.ndarray:
 
-    method = method.lower()
+    method = params.threshold_method.lower()
 
     try:
-        return THRESHOLD_METHODS[method](image)
+        return THRESHOLD_METHODS[method](image, params)
 
     except KeyError:
         available = ", ".join(THRESHOLD_METHODS)
@@ -50,6 +55,7 @@ def threshold(
 
 def threshold_li_image(
     image: np.ndarray,
+    params: SegmentationParameters,
 ) -> np.ndarray:
     """Segment using Li thresholding."""
     return image > threshold_li(image)
@@ -57,6 +63,7 @@ def threshold_li_image(
 
 def threshold_otsu_image(
     image: np.ndarray,
+    params: SegmentationParameters,
 ) -> np.ndarray:
     """Segment using Otsu thresholding."""
     return image > threshold_otsu(image)
@@ -64,6 +71,7 @@ def threshold_otsu_image(
 
 def threshold_yen_image(
     image: np.ndarray,
+    params: SegmentationParameters,
 ) -> np.ndarray:
     """Segment using Yen thresholding."""
     return image > threshold_yen(image)
@@ -71,9 +79,43 @@ def threshold_yen_image(
 
 def threshold_triangle_image(
     image: np.ndarray,
+    params: SegmentationParameters,
 ) -> np.ndarray:
     """Segment using Triangle thresholding."""
     return image > threshold_triangle(image)
+
+
+def threshold_adaptive_image(
+    image: np.ndarray,
+    params: SegmentationParameters,
+) -> np.ndarray:
+    """Segment using Adaptive thresholding."""
+    image = img_as_ubyte(image)
+
+    method = (
+        cv2.ADAPTIVE_THRESH_GAUSSIAN_C
+        if params.adaptive_method == "gaussian"
+        else cv2.ADAPTIVE_THRESH_MEAN_C
+    )
+
+    image = cv2.adaptiveThreshold(
+        image,
+        255,
+        method,
+        cv2.THRESH_BINARY,
+        params.adaptive_block_size,
+        params.adaptive_C,
+    )
+
+    return image.astype(bool)
+
+
+def threshold_manual_image(
+    image: np.ndarray,
+    params: SegmentationParameters,
+) -> np.ndarray:
+    """Segment using Manual thresholding."""
+    return image > params.manual_threshold
 
 
 THRESHOLD_METHODS = {
@@ -81,6 +123,8 @@ THRESHOLD_METHODS = {
     "otsu": threshold_otsu_image,
     "yen": threshold_yen_image,
     "triangle": threshold_triangle_image,
+    "adaptive": threshold_adaptive_image,
+    "manual": threshold_manual_image,
 }
 
 
@@ -107,7 +151,7 @@ def segment(
 
     binary = threshold(
         image,
-        params.threshold_method,
+        params,
     )
 
     if params.min_binary_size > 0:
@@ -133,6 +177,9 @@ def segment(
             binary,
             footprint=disk(params.closing_radius),
         )
+
+    if params.invert_binary:
+        binary = ~binary
 
     return binary
 
