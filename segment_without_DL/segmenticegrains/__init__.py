@@ -47,19 +47,17 @@ from .boundary import refine_boundaries
 
 # Label processing
 from .label_processing import (
-    clean_labels,
-    process_labels,
     regularize_labels,
 )
 
 # Interactive editing
-from .editing import edit_labels
+# from .editing import edit_labels
 
-# Measurements
-from .measurements import (
-    measure_labels,
-    summary_statistics,
-)
+# # Measurements
+# from .measurements import (
+#     measure_labels,
+#     summary_statistics,
+# )
 
 # Statistics
 from .statistics import (
@@ -102,11 +100,9 @@ __all__ = [
     "generate_markers",
     "partition",
     "refine_boundaries",
-    "process_labels",
-    "regularize_labels",
-    "edit_labels",
+    # "regularize_labels",
     "measure_labels",
-    "summary_statistics",
+    # "summary_statistics",
     "grain_measurement_distribution",
     "boxplot",
     "show_image",

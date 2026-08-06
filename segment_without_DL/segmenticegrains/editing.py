@@ -1,60 +1,104 @@
-"""
-editing.py
-
-Utilities for manual editing of labeled images.
-"""
-
-from __future__ import annotations
-
+import napari
 import numpy as np
 
-from scipy import ndimage as ndi
+from qtpy.QtWidgets import QApplication
 
-import napari
+from skimage.draw import polygon
+from skimage.measure import (
+    find_contours,
+    approximate_polygon,
+)
 
-from skimage.measure import label
-from skimage.segmentation import relabel_sequential
+from magicgui.widgets import (
+    Container,
+    PushButton,
+)
 
-
-# ---------------------------------------------------------------------
-# Selection
-# ---------------------------------------------------------------------
-
-
-def select_label(
-    labels: np.ndarray,
-    x: int,
-    y: int,
-) -> int:
-    """
-    Return the label located at (x, y).
-    """
-
-    return int(labels[y, x])
-
-
-# ---------------------------------------------------------------------
+# -----------------------------------------------------------------------------
 # Delete
-# ---------------------------------------------------------------------
+# -----------------------------------------------------------------------------
+
+# =============================================================================
+# Utilities
+# =============================================================================
+
+from qtpy.QtWidgets import QApplication
 
 
-def delete_label(
-    labels: np.ndarray,
-    label_id: int,
-) -> np.ndarray:
+def wait_until_closed(viewer):
     """
-    Delete one grain.
+    Wait until the Napari viewer is closed.
+
+    This implementation works reliably inside Jupyter notebooks.
+    """
+
+    while viewer.window._qt_window.isVisible():
+        QApplication.processEvents()
+
+
+def save_history(history, labels):
+    """
+    Save the current label image for Undo.
+
+    Parameters
+    ----------
+    history : list
+        Undo stack.
+
+    labels : ndarray
+        Current label image.
+    """
+
+    history.append(labels.copy())
+
+
+def undo(labels_layer, history):
+    """
+    Restore the previous label image.
+
+    Parameters
+    ----------
+    labels_layer : napari.layers.Labels
+
+    history : list
+        Undo stack.
+    """
+
+    if len(history) == 0:
+        return
+
+    labels_layer.data = history.pop()
+
+    labels_layer.refresh()
+
+
+def delete_label(labels: np.ndarray, label: int) -> np.ndarray:
+    """
+    Delete one label.
+
+    Parameters
+    ----------
+    labels : ndarray
+        Label image.
+
+    label : int
+        Label ID to delete.
+
+    Returns
+    -------
+    ndarray
+        Updated labels.
     """
 
     labels = labels.copy()
-    labels[labels == label_id] = 0
+    labels[labels == label] = 0
 
     return labels
 
 
-# ---------------------------------------------------------------------
+# -----------------------------------------------------------------------------
 # Merge
-# ---------------------------------------------------------------------
+# -----------------------------------------------------------------------------
 
 
 def merge_labels(
@@ -63,267 +107,448 @@ def merge_labels(
     target: int,
 ) -> np.ndarray:
     """
-    Merge one grain into another.
+    Merge one label into another.
+
+    Parameters
+    ----------
+    source : int
+        Label to remove.
+
+    target : int
+        Label to keep.
     """
 
     labels = labels.copy()
+
     labels[labels == source] = target
 
     return labels
 
 
-# ---------------------------------------------------------------------
-# Split
-# ---------------------------------------------------------------------
+# -----------------------------------------------------------------------------
+# Add new polygons
+# -----------------------------------------------------------------------------
 
 
-def split_label(
+def commit_new_polygons(
     labels: np.ndarray,
-    label_id: int,
-    cut_mask: np.ndarray,
+    polygons: list,
 ) -> np.ndarray:
     """
-    Split one grain using a user-drawn cut.
-
-    Parameters
-    ----------
-    cut_mask
-        Boolean image containing the drawn line.
+    Convert polygons into new labels.
     """
 
     labels = labels.copy()
 
-    grain = labels == label_id
-
-    grain[cut_mask] = False
-
-    split = label(grain)
-
-    split_labels = np.unique(split)
-
     next_label = labels.max() + 1
 
-    for s in split_labels:
-        if s == 0:
-            continue
+    for vertices in polygons:
+        rr, cc = polygon(
+            vertices[:, 0],
+            vertices[:, 1],
+            shape=labels.shape,
+        )
 
-        labels[split == s] = next_label
+        labels[rr, cc] = next_label
+
         next_label += 1
 
     return labels
 
 
-# ---------------------------------------------------------------------
-# Draw
-# ---------------------------------------------------------------------
+# -----------------------------------------------------------------------------
+# Label -> polygon
+# -----------------------------------------------------------------------------
 
 
-def draw_label(
+def label_to_polygon(
     labels: np.ndarray,
-    brush_mask: np.ndarray,
-    label_id: int,
-) -> np.ndarray:
+    label: int,
+    tolerance: float = 2,
+):
     """
-    Paint pixels into one label.
-    """
-
-    labels = labels.copy()
-    labels[brush_mask] = label_id
-
-    return labels
-
-
-# ---------------------------------------------------------------------
-# Erase
-# ---------------------------------------------------------------------
-
-
-def erase_pixels(
-    labels: np.ndarray,
-    brush_mask: np.ndarray,
-) -> np.ndarray:
-    """
-    Erase pixels.
+    Convert one label into a simplified polygon.
     """
 
-    labels = labels.copy()
-    labels[brush_mask] = 0
+    mask = labels == label
 
-    return labels
-
-
-# ---------------------------------------------------------------------
-# Grow
-# ---------------------------------------------------------------------
-
-
-def grow_label(
-    labels: np.ndarray,
-    label_id: int,
-    iterations: int = 1,
-) -> np.ndarray:
-    """
-    Dilate one grain.
-    """
-
-    labels = labels.copy()
-
-    mask = labels == label_id
-
-    mask = ndi.binary_dilation(
-        mask,
-        iterations=iterations,
+    contours = find_contours(
+        mask.astype(float),
+        level=0.5,
     )
 
-    labels[mask] = label_id
+    if len(contours) == 0:
+        return None
 
-    return labels
-
-
-# ---------------------------------------------------------------------
-# Shrink
-# ---------------------------------------------------------------------
-
-
-def shrink_label(
-    labels: np.ndarray,
-    label_id: int,
-    iterations: int = 1,
-) -> np.ndarray:
-    """
-    Erode one grain.
-    """
-
-    labels = labels.copy()
-
-    mask = labels == label_id
-
-    mask = ndi.binary_erosion(
-        mask,
-        iterations=iterations,
+    contour = max(
+        contours,
+        key=len,
     )
 
-    labels[labels == label_id] = 0
-    labels[mask] = label_id
+    contour = approximate_polygon(
+        contour,
+        tolerance=tolerance,
+    )
 
-    return labels
-
-
-# ---------------------------------------------------------------------
-# Fill holes
-# ---------------------------------------------------------------------
+    return contour
 
 
-def fill_label_holes(
-    labels: np.ndarray,
-    label_id: int,
+# -----------------------------------------------------------------------------
+# Polygon -> mask
+# -----------------------------------------------------------------------------
+
+
+def polygon_to_mask(
+    vertices: np.ndarray,
+    shape: tuple[int, int],
 ) -> np.ndarray:
     """
-    Fill holes inside one grain.
+    Convert polygon vertices into a binary mask.
+    """
+
+    rr, cc = polygon(
+        vertices[:, 0],
+        vertices[:, 1],
+        shape,
+    )
+
+    mask = np.zeros(
+        shape,
+        dtype=bool,
+    )
+
+    mask[rr, cc] = True
+
+    return mask
+
+
+# -----------------------------------------------------------------------------
+# Replace one label
+# -----------------------------------------------------------------------------
+
+
+def replace_label(
+    labels: np.ndarray,
+    label: int,
+    vertices: np.ndarray,
+) -> np.ndarray:
+    """
+    Replace one label with an edited polygon.
     """
 
     labels = labels.copy()
 
-    mask = labels == label_id
+    labels[labels == label] = 0
 
-    mask = ndi.binary_fill_holes(mask)
+    mask = polygon_to_mask(
+        vertices,
+        labels.shape,
+    )
 
-    labels[mask] = label_id
+    labels[mask] = label
 
     return labels
 
 
-# ---------------------------------------------------------------------
-# Smooth
-# ---------------------------------------------------------------------
+# -----------------------------------------------------------------------------
+# Future editing operations
+# -----------------------------------------------------------------------------
 
 
-def smooth_label(
+def split_label(labels, label):
+    """Split one label into two."""
+    raise NotImplementedError
+
+
+def regularize_label(labels, label, method="adaptive_circle"):
+    """Regularize one label."""
+    raise NotImplementedError
+
+
+def smooth_label(labels, label):
+    """Smooth one label."""
+    raise NotImplementedError
+
+
+def refine_label(labels, image, label):
+    """Refine one label boundary."""
+    raise NotImplementedError
+
+
+# =============================================================================
+# GUI
+# =============================================================================
+
+
+def edit_labels(
+    image: np.ndarray,
     labels: np.ndarray,
-    label_id: int,
-    iterations: int = 1,
+    title: str = "IceGrain",
 ) -> np.ndarray:
     """
-    Smooth one grain.
+    Interactive Napari editor.
+
+    Parameters
+    ----------
+    image : ndarray
+        Grayscale image.
+
+    labels : ndarray
+        Label image.
+
+    Returns
+    -------
+    ndarray
+        Edited labels.
     """
 
-    labels = labels.copy()
+    # -------------------------------------------------------------------------
+    # Undo history
+    # -------------------------------------------------------------------------
 
-    mask = labels == label_id
+    history = []
 
-    mask = ndi.binary_opening(mask)
+    # -------------------------------------------------------------------------
+    # Viewer
+    # -------------------------------------------------------------------------
 
-    mask = ndi.binary_closing(mask)
+    viewer = napari.Viewer(
+        title=title,
+    )
 
-    labels[labels == label_id] = 0
-    labels[mask] = label_id
+    # -------------------------------------------------------------------------
+    # Image
+    # -------------------------------------------------------------------------
 
-    return labels
+    viewer.add_image(
+        image,
+        name="Image",
+        colormap="gray",
+    )
 
+    # -------------------------------------------------------------------------
+    # Labels (main segmentation)
+    # -------------------------------------------------------------------------
 
-# ---------------------------------------------------------------------
-# Relabel
-# ---------------------------------------------------------------------
+    labels_layer = viewer.add_labels(
+        labels.copy(),
+        name="Labels",
+    )
 
+    # -------------------------------------------------------------------------
+    # Temporary polygon layer
+    # Used for:
+    #   - adding new grains
+    #   - editing one selected grain
+    # -------------------------------------------------------------------------
 
-def relabel(
-    labels: np.ndarray,
-) -> np.ndarray:
-    """
-    Renumber labels sequentially.
-    """
+    shape_layer = viewer.add_shapes(
+        name="Shapes",
+        shape_type="polygon",
+        edge_color="yellow",
+        face_color="transparent",
+        edge_width=2,
+    )
 
-    labels, _, _ = relabel_sequential(labels)
+    # -------------------------------------------------------------------------
+    # Buttons
+    # -------------------------------------------------------------------------
 
-    return labels
+    undo_button = PushButton(
+        text="↶ Undo",
+    )
 
+    delete_button = PushButton(
+        text="🗑 Delete",
+    )
 
-# ---------------------------------------------------------------------
-# Validation
-# ---------------------------------------------------------------------
+    add_button = PushButton(
+        text="➕ Add grain",
+    )
 
+    commit_button = PushButton(
+        text="✓ Commit polygons",
+    )
 
-def validate_labels(
-    labels: np.ndarray,
-) -> dict:
-    """
-    Validate a label image.
-    """
+    edit_button = PushButton(
+        text="✏ Edit vertices",
+    )
 
-    report = {}
+    apply_button = PushButton(
+        text="✓ Apply polygon",
+    )
 
-    ids = np.unique(labels)
-    ids = ids[ids != 0]
+    # -------------------------------------------------------------------------
+    # Control panel
+    # -------------------------------------------------------------------------
 
-    report["number_of_labels"] = len(ids)
+    panel = Container(
+        widgets=[
+            undo_button,
+            delete_button,
+            add_button,
+            commit_button,
+            edit_button,
+            apply_button,
+        ]
+    )
 
-    report["empty_labels"] = []
+    viewer.window.add_dock_widget(
+        panel,
+        area="right",
+        name="IceGrain",
+    )
 
-    report["labels_with_holes"] = []
+    # -------------------------------------------------------------------------
+    # Part 4:
+    # Button callbacks will be added here.
+    # -------------------------------------------------------------------------
+    # =============================================================================
+    # Callbacks
+    # =============================================================================
 
-    for label_id in ids:
-        mask = labels == label_id
+    # -------------------------------------------------------------------------
+    # Undo
+    # -------------------------------------------------------------------------
 
-        if mask.sum() == 0:
-            report["empty_labels"].append(label_id)
+    @undo_button.changed.connect
+    def _undo(event=None):
 
-        if np.any(ndi.binary_fill_holes(mask) != mask):
-            report["labels_with_holes"].append(label_id)
+        undo(
+            labels_layer,
+            history,
+        )
 
-    return report
+    # -------------------------------------------------------------------------
+    # Delete selected grain
+    # -------------------------------------------------------------------------
 
+    @delete_button.changed.connect
+    def _delete(event=None):
 
-def edit_labels(image, labels):
-    """
-    Open an interactive Napari editor.
-    """
+        label = labels_layer.selected_label
 
-    viewer = napari.Viewer()
+        if label == 0:
+            return
 
-    viewer.add_image(image, name="Image")
+        save_history(
+            history,
+            labels_layer.data,
+        )
 
-    viewer.add_labels(labels.copy(), name="Labels")
+        labels_layer.data = delete_label(
+            labels_layer.data,
+            label,
+        )
 
-    napari.run()
+    # -------------------------------------------------------------------------
+    # Add new grain(s)
+    # -------------------------------------------------------------------------
 
-    return viewer.layers["Labels"].data
+    @add_button.changed.connect
+    def _add(event=None):
+
+        shape_layer.data = []
+
+        viewer.layers.selection.active = shape_layer
+
+        shape_layer.mode = "add_polygon"
+
+        print("Draw one or more polygons.\nClick 'Commit polygons' when finished.")
+
+    # -------------------------------------------------------------------------
+    # Commit new polygons
+    # -------------------------------------------------------------------------
+
+    @commit_button.changed.connect
+    def _commit(event=None):
+
+        if len(shape_layer.data) == 0:
+            return
+
+        save_history(
+            history,
+            labels_layer.data,
+        )
+
+        labels_layer.data = commit_new_polygons(
+            labels_layer.data,
+            shape_layer.data,
+        )
+
+        shape_layer.data = []
+
+        viewer.layers.selection.active = labels_layer
+
+        print("New grain(s) added.")
+
+    # -------------------------------------------------------------------------
+    # Edit vertices
+    # -------------------------------------------------------------------------
+
+    @edit_button.changed.connect
+    def _edit(event=None):
+
+        label = labels_layer.selected_label
+
+        if label == 0:
+            return
+
+        vertices = label_to_polygon(
+            labels_layer.data,
+            label,
+        )
+
+        if vertices is None:
+            return
+
+        shape_layer.data = [vertices]
+
+        viewer.layers.selection.active = shape_layer
+
+        shape_layer.mode = "select"
+
+        print("Move the vertices.\nClick 'Apply polygon' when finished.")
+
+    # -------------------------------------------------------------------------
+    # Apply edited polygon
+    # -------------------------------------------------------------------------
+
+    @apply_button.changed.connect
+    def _apply(event=None):
+
+        label = labels_layer.selected_label
+
+        if label == 0:
+            return
+
+        if len(shape_layer.data) == 0:
+            return
+
+        save_history(
+            history,
+            labels_layer.data,
+        )
+
+        labels_layer.data = replace_label(
+            labels_layer.data,
+            label,
+            np.asarray(shape_layer.data[0]),
+        )
+
+        shape_layer.data = []
+
+        viewer.layers.selection.active = labels_layer
+
+        print(f"Label {label} updated.")
+
+    # -------------------------------------------------------------------------
+    # Part 5:
+    # Close viewer and return labels.
+    # -------------------------------------------------------------------------
+
+    viewer.show()
+
+    wait_until_closed(viewer)
+
+    return labels_layer.data.copy()
