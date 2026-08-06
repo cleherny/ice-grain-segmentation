@@ -6,8 +6,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-import math
-
 import matplotlib.pyplot as plt
 import numpy as np
 from skimage.color import label2rgb

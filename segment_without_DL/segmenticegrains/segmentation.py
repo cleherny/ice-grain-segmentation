@@ -23,7 +23,7 @@ from skimage.morphology import (
 
 from skimage.util import img_as_ubyte
 
-from .config import SegmentationParameters
+from configs.config import SegmentationParameters
 
 __all__ = [
     "segment",

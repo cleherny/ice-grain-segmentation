@@ -14,7 +14,7 @@ from skimage.measure import label
 
 import matplotlib.pyplot as plt
 
-from .config import SegmentationParameters
+from configs.config import SegmentationParameters
 
 __all__ = [
     "distance_transform",

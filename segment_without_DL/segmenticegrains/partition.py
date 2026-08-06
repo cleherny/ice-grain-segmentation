@@ -11,7 +11,7 @@ from scipy import ndimage as ndi
 from skimage.filters import sobel, scharr
 from skimage.segmentation import watershed, random_walker
 
-from .config import SegmentationParameters
+from configs.config import SegmentationParameters
 
 
 __all__ = ["partition"]

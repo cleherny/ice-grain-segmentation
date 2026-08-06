@@ -6,3 +6,5 @@ matplotlib
 pandas
 tifffile
 networkx
+napari
+pyqt6

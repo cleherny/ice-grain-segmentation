@@ -15,8 +15,10 @@ class SegmentationParameters:
     # ------------------------------------------------------------------
     # Image metadata
     # ------------------------------------------------------------------
-    image_path: str = Path("../../../examples/lpg/A005-20260204_152301.jpg")
+    image_path: str = Path("../../examples/bern/SPIPAB_sample.jpg")
     pixel_size: float = 10.0  # µm/pixel
+    sample_name: str = "sample02"
+    image_name: str = "image01"
 
     # ------------------------------------------------------------------
     # Preprocessing

@@ -14,7 +14,7 @@ from skimage.draw import disk, ellipse
 from skimage.measure import regionprops
 from skimage.morphology import convex_hull_image
 
-from .config import SegmentationParameters
+from configs.config import SegmentationParameters
 
 
 __all__ = [

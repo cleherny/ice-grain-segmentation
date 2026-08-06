@@ -11,7 +11,7 @@ from skimage import exposure
 from skimage.filters import gaussian, median
 from skimage.morphology import disk
 
-from .config import SegmentationParameters
+from configs.config import SegmentationParameters
 
 __all__ = ["median_filter", "gaussian_filter", "clahe", "preprocess"]
 

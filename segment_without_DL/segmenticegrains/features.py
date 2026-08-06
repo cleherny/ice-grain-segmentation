@@ -8,7 +8,7 @@ import numpy as np
 
 from skimage.filters import scharr, sobel, frangi
 
-from .config import SegmentationParameters
+from configs.config import SegmentationParameters
 
 __all__ = [
     "compute_intensity",

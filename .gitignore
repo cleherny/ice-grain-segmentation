@@ -1,5 +1,5 @@
 # Folder and files
-notebooks/segment_without_DL/results/*
+segment_without_DL/results/*
 
 
 # SAM checkpoints (very large!)

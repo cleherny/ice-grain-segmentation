@@ -11,7 +11,7 @@ import pandas as pd
 
 from skimage.measure import regionprops
 
-from .config import SegmentationParameters
+# from configs.config import SegmentationParameters
 from .io import load_json, load_labels
 
 

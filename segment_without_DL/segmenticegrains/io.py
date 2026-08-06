@@ -100,55 +100,6 @@ def load_json(path: str | Path) -> dict:
         return json.load(f)
 
 
-def load_dataset(
-    results_dir: str | Path,
-) -> pd.DataFrame:
-    """
-    Load all measurement tables from a results directory.
-
-    Parameters
-    ----------
-    results_dir
-        Directory containing one folder per experiment.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Combined measurement table.
-    """
-
-    results_dir = Path(results_dir)
-
-    tables = []
-
-    for folder in sorted(results_dir.iterdir()):
-        if not folder.is_dir():
-            continue
-
-        csv_file = folder / "measurements.csv"
-
-        if not csv_file.exists():
-            continue
-
-        table = pd.read_csv(csv_file)
-
-        table.insert(
-            0,
-            "sample",
-            folder.name,
-        )
-
-        tables.append(table)
-
-    if not tables:
-        raise FileNotFoundError(f"No measurements.csv found in '{results_dir}'.")
-
-    return pd.concat(
-        tables,
-        ignore_index=True,
-    )
-
-
 def load_measurements(
     path: str | Path,
 ) -> pd.DataFrame:
@@ -156,6 +107,64 @@ def load_measurements(
     Load one measurement table.
     """
     return pd.read_csv(path)
+
+
+def load_sample(
+    sample_dir: str | Path,
+) -> pd.DataFrame:
+    """
+    Merge all measurements.csv files from one sample.
+    """
+
+    sample_dir = Path(sample_dir)
+
+    tables = []
+
+    for csv_file in sorted(sample_dir.rglob("measurements.csv")):
+        table = pd.read_csv(csv_file)
+
+        table["image"] = csv_file.parent.name
+        table["sample"] = sample_dir.name
+
+        tables.append(table)
+
+    if not tables:
+        raise FileNotFoundError(f"No measurements.csv found in {sample_dir}")
+
+    return pd.concat(
+        tables,
+        ignore_index=True,
+    )
+
+
+def load_dataset(
+    results_dir: str | Path,
+) -> pd.DataFrame:
+    """
+    Merge all samples into one dataset.
+    """
+
+    results_dir = Path(results_dir)
+
+    tables = []
+
+    for sample_dir in sorted(results_dir.iterdir()):
+        if not sample_dir.is_dir():
+            continue
+
+        try:
+            tables.append(load_sample(sample_dir))
+
+        except FileNotFoundError:
+            continue
+
+    if not tables:
+        raise FileNotFoundError("No measurements.csv found.")
+
+    return pd.concat(
+        tables,
+        ignore_index=True,
+    )
 
 
 def save_image(image: np.ndarray, path: str | Path) -> None:
