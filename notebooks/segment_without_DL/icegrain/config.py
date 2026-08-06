@@ -77,6 +77,16 @@ class SegmentationParameters:
     watershed_line: bool = False
 
     # ------------------------------------------------------------------
+    # Boundary refinement
+    # ------------------------------------------------------------------
+    boundary_method: str = "active_contour"  # "none", "chan_vese", "geodesic", "active_contour", "edge_snap"
+    boundary_iterations: int = 30
+    boundary_smoothing: int = 2
+    snake_alpha: float = 0.01
+    snake_beta: float = 1.0
+    snake_gamma: float = 0.001
+
+    # ------------------------------------------------------------------
     # Label post-processing
     # ------------------------------------------------------------------
     min_object_size: int = 10
