@@ -33,10 +33,6 @@ def histogram(
         alpha=0.6,
     )
 
-    # ax.set_xlabel("Cumulative (%)")
-    # ax.set_xlabel(measurement.replace("_", " ").title())
-    # ax.set_ylabel("Frequency")
-
     return fig, ax
 
 
@@ -181,11 +177,7 @@ def boxplot(
     else:
         fig = ax.figure
 
-    table.boxplot(
-        column=measurement,
-        by="sample",
-        figsize=(7, 5),
-    )
+    table.boxplot(column=measurement, by="sample", figsize=(7, 5), ax=ax)
 
     fig.suptitle("")
     ax.set_title(measurement.replace("_", " ").title())
